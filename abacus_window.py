@@ -977,8 +977,9 @@ class Abacus():
                 newnum = oldnum + KEYS_2[keyname]
         elif keyname == 'Return':
             self.mode.reset_abacus()
-            self.mode.set_value_from_number(
-                float(newnum.replace(self.decimal_point, '.')))
+            if newnum not in ('', '-'):
+                self.mode.set_value_from_number(
+                    float(newnum.replace(self.decimal_point, '.')))
             self.mode.label(self.generate_label())
             return
         else:
