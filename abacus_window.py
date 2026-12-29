@@ -985,6 +985,13 @@ class Abacus():
         if modifiers & ~(shift | control):
             return False
 
+        if not modifiers and k == 'Escape':
+            self._keyboard_rod = None
+            self.last = self.mode.label_bar
+            self.mode.label(CURSOR)
+            area.queue_draw()
+            return True
+
         if k in ('Left', 'Right', 'Up', 'Down'):
             if k in ('Left', 'Right') and modifiers:
                 return False
@@ -1056,9 +1063,12 @@ class Abacus():
             else:
                 newnum = oldnum + KEYS_2[keyname]
         elif keyname == 'Return':
+            try:
+                value = float(newnum.replace(self.decimal_point, '.'))
+            except ValueError:
+                return
             self.mode.reset_abacus()
-            self.mode.set_value_from_number(
-                float(newnum.replace(self.decimal_point, '.')))
+            self.mode.set_value_from_number(value)
             self.mode.label(self.generate_label())
             return
         else:
