@@ -10,7 +10,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk
 
-from abacus_window import Abacus, Bead, Rod
+from abacus_window import Abacus, Bead, CURSOR, Rod
 
 
 def make_rod(top=2, bottom=5, tristate=False):
@@ -130,6 +130,24 @@ class KeyboardTests(unittest.TestCase):
         self.assertFalse(self.key('Tab'))
         self.assertTrue(self.key('Up'))
         self.assertIsNone(self.abacus.last)
+
+    def test_escape_clears_and_focuses_number_entry(self):
+        self.key('Up')
+        rod = self.abacus.mode.rods[-1]
+        self.abacus.mode.reset_mock()
+        self.assertTrue(self.key('Escape'))
+        self.assertIs(self.abacus.last, self.abacus.mode.label_bar)
+        self.assertIsNone(self.abacus._keyboard_rod)
+        self.abacus.mode.label.assert_called_once_with(CURSOR)
+        self.abacus.mode.reset_abacus.assert_not_called()
+        self.assertEqual(rod.get_value(), 1)
+        self.abacus.mode.label_bar.labels = [CURSOR]
+        self.abacus.decimal_point = '.'
+        self.assertTrue(self.key('Return'))
+        self.abacus.mode.reset_abacus.assert_not_called()
+        self.assertTrue(self.key('3'))
+        self.abacus.mode.label_bar.set_label.assert_called_with('3' + CURSOR)
+        self.assertFalse(self.key('Escape', Gdk.ModifierType.CONTROL_MASK))
 
     def test_focus_outline(self):
         rod = self.abacus.mode.rods[-1]
