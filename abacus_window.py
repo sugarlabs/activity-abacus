@@ -17,7 +17,7 @@
 # You should have received a copy of the GNU General Public License
 # along with the Abacus Activity.  If not, see <http://www.gnu.org/licenses/>.
 
-from gi.repository import Gdk, GdkPixbuf
+from gi.repository import Gdk, GdkPixbuf, Gtk
 from math import floor, ceil
 
 import locale
@@ -728,6 +728,36 @@ class Rod():
 
         self.set_label(self.get_bead_count())
 
+    def move_beads_by_key(self, up, upper=False, all_beads=False):
+        ''' Move the nearest eligible bead in the requested direction. '''
+        if self.spr is None:
+            return
+        start = self._bead_count
+        end = start + self.top_beads
+        if not upper:
+            start = end
+            end += self.bot_beads
+        beads = self.beads[start:end]
+        if not up:
+            beads = beads[::-1]
+
+        while True:
+            for bead in beads:
+                state = bead.get_state()
+                if upper:
+                    movable = state == (1 if up else 0)
+                elif up:
+                    movable = state in (0, -1)
+                else:
+                    movable = state == 1 or (state == 0 and bead.tristate)
+                if movable:
+                    self.move_bead(bead.spr, -1 if up else 1)
+                    break
+            else:
+                return
+            if not all_beads:
+                return
+
     def set_label(self, n):
         ''' Different abaci use different labeling schemes. '''
         if self.spr is None:
@@ -770,6 +800,8 @@ class Abacus():
         self.canvas.connect('button-release-event', self._button_release_cb)
         self.canvas.connect('motion-notify-event', self._mouse_move_cb)
         self.canvas.connect('key_press_event', self._keypress_cb)
+        self.canvas.connect('focus-in-event', self._focus_changed_cb)
+        self.canvas.connect('focus-out-event', self._focus_changed_cb)
         Gdk.Screen.get_default().connect('size-changed', self._configure_cb)
         self.width = Gdk.Screen.width()
         self.height = Gdk.Screen.height() - GRID_CELL_SIZE
@@ -779,6 +811,7 @@ class Abacus():
         self.dragpos = 0
         self.press = None
         self.last = None
+        self._keyboard_rod = None
 
         try:
             locale.setlocale(locale.LC_NUMERIC, '')
@@ -862,6 +895,7 @@ class Abacus():
             _logger.debug('abacus_window: %s already select' % abacus)
             return
         self.mode.hide()
+        self._keyboard_rod = None
 
         _logger.debug('abacus_window: selecting %s' % abacus)
         if self.mode_dict[abacus][INSTANCE] is None:
@@ -878,6 +912,8 @@ class Abacus():
     def _button_press_cb(self, win, event):
         ''' Callback to handle the button presses '''
         win.grab_focus()
+        self._keyboard_rod = None
+        win.queue_draw()
         x, y = list(map(int, event.get_coords()))
         self.press = self.sprites.find_sprite((x, y))
         self.last = self.press
@@ -931,15 +967,59 @@ class Abacus():
         self.mode.label(self.generate_label())
         return True
 
+    def _focus_changed_cb(self, area, event):
+        area.queue_draw()
+        return False
+
     def _keypress_cb(self, area, event):
-        ''' Keypress: moving the slides with the arrow keys '''
+        ''' Navigate rods and move beads without a pointer. '''
         k = Gdk.keyval_name(event.keyval)
-        if k in KEYS_1 or k in KEYS_2.keys():
+        modifiers = int(event.state)
+        shift = Gdk.ModifierType.SHIFT_MASK
+        control = Gdk.ModifierType.CONTROL_MASK
+        # Ignore lock states, but leave other keyboard shortcuts alone.
+        modifiers &= (Gtk.accelerator_get_default_mod_mask() |
+                      Gdk.ModifierType.SUPER_MASK |
+                      Gdk.ModifierType.HYPER_MASK |
+                      Gdk.ModifierType.META_MASK)
+        if modifiers & ~(shift | control):
+            return False
+
+        if k in ('Left', 'Right', 'Up', 'Down'):
+            if k in ('Left', 'Right') and modifiers:
+                return False
+            if self.last == self.mode.label_bar:
+                self.last = None
+                self.mode.label(self.generate_label())
+
+            if self._keyboard_rod is None:
+                self._keyboard_rod = self.mode.num_rods - 1
+            self._keyboard_rod = min(self._keyboard_rod,
+                                     self.mode.num_rods - 1)
+            if k in ('Left', 'Right'):
+                step = -1 if k == 'Left' else 1
+                self._keyboard_rod = max(
+                    0, min(self.mode.num_rods - 1,
+                           self._keyboard_rod + step))
+            else:
+                rod = self.mode.rods[self._keyboard_rod]
+                self.mode.fade_colors()
+                rod.move_beads_by_key(k == 'Up',
+                                      upper=bool(modifiers & control),
+                                      all_beads=bool(modifiers & shift))
+                self.mode.label(self.generate_label())
+            area.queue_draw()
+            return True
+
+        if not (modifiers & control) and (k in KEYS_1 or k in KEYS_2):
             if self.last == self.mode.label_bar:
                 self._process_numeric_input(self.last, k)
-        elif k == 'r':
+                return True
+        elif not modifiers and k == 'r':
             self.mode.reset_abacus()
-        return True
+            self.mode.label(self.generate_label())
+            return True
+        return False
 
     def _process_numeric_input(self, sprite, keyname):
         ''' Make sure numeric input is valid. '''
@@ -997,6 +1077,22 @@ class Abacus():
     # Handle the expose-event by drawing
     def __draw_cb(self, canvas, cr):
         self.sprites.redraw_sprites(cr=cr)
+        if self._keyboard_rod is None or not canvas.has_focus():
+            return
+        index = min(self._keyboard_rod, self.mode.num_rods - 1)
+        rod = self.mode.rods[index]
+        x, y, width, height = rod.spr.rect
+        column_width = (BEAD_WIDTH + BEAD_OFFSET) * rod.scale
+        cr.save()
+        cr.rectangle(x + width / 2 - column_width / 2 + 3,
+                     y + 3, column_width - 6, height - 6)
+        cr.set_source_rgb(0, 0, 0)
+        cr.set_line_width(4)
+        cr.stroke_preserve()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(2)
+        cr.stroke()
+        cr.restore()
 
     def generate_label(self, sum_only=False):
         ''' The complexity below is to make the label as simple as possible '''

@@ -13,6 +13,21 @@ Abacus is not part of the Sugar desktop, but can be added.  Please refer to;
 * [Download Abacus using Browse]((https://v4.activities.sugarlabs.org/app/org.sugarlabs.AbacusActivity.html) and;
 * [How to use Abacus](https://help.sugarlabs.org/abacus.html)
 
+Keyboard controls
+-----------------
+
+When the abacus canvas has keyboard focus, use the arrow keys:
+
+* Left and Right select a column (starting from the rightmost column).
+* Up and Down move one lower bead in the selected column.
+* Hold Shift to move all eligible beads in that direction.
+* Hold Ctrl to move upper beads instead, if the column has upper beads.
+* Hold Ctrl and Shift together to move all eligible upper beads.
+
+An outline identifies the selected column. Arrow keys leave number entry
+and discard any unsubmitted text; the board is unchanged until a bead
+is moved.
+
 How to upgrade?
 ===============
 
