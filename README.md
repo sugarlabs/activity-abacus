@@ -23,6 +23,7 @@ When the abacus canvas has keyboard focus, use the arrow keys:
 * Hold Shift to move all eligible beads in that direction.
 * Hold Ctrl to move upper beads instead, if the column has upper beads.
 * Hold Ctrl and Shift together to move all eligible upper beads.
+* Press Escape to clear and focus number entry without moving any beads.
 
 An outline identifies the selected column. Arrow keys leave number entry
 and discard any unsubmitted text; the board is unchanged until a bead
